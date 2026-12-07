@@ -1,0 +1,55 @@
+name: Publish articles 
+
+on:
+  push:
+    paths-ignore:
+      - "**.md"
+      - "justfile"
+
+  pull_request:
+  workflow_dispatch: # allow manually triggering builds
+
+jobs:
+  compile-articles:
+    name: Prepare articles for publishing
+    runs-on: ubuntu-latest
+    permissions:
+       contents: read
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install tools
+        run: |
+          sudo apt update -y
+          sudo apt install -y texlive-full biber
+          curl --proto '=https' --tlsv1.2 -sSf https://just.systems/install.sh | bash -s -- --to .
+          sudo mv just /usr/bin/
+
+      - name: Compile articles
+        run: |
+          for article in articles/*.tex; do
+            just build $article
+          done
+
+      - name: Setup pages artifact
+        run: |
+          mkdir site
+          mv build/*.pdf site
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: compile-articles
+    permissions:
+      pages: write
+      id-token: write
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5
